@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:weather_app/models/weather_model.dart';
 import 'package:weather_app/services/weather_service.dart';
 import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const String _cachedWeatherKey = 'last_weather_data';
 
 class WeatherViewModel extends ChangeNotifier {
   final WeatherService _weatherService = WeatherService();
@@ -25,6 +30,24 @@ class WeatherViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _saveWeatherCache(WeatherModel data) async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonString = jsonEncode(data.toJson());
+    await prefs.setString(_cachedWeatherKey, jsonString);
+  }
+
+  Future<WeatherModel?> _loadWeatherCache() async {
+    final prefs = await SharedPreferences.getInstance();
+    final jsonString = prefs.getString(_cachedWeatherKey);
+
+    if (jsonString != null) {
+      final Map<String, dynamic> jsonBody = jsonDecode(jsonString);
+
+      return WeatherModel.fromJson(jsonBody);
+    }
+    return null;
+  }
+
   Future<void> fetchWeather(String city) async {
     _setLoading(true);
     _setError(null);
@@ -35,9 +58,17 @@ class WeatherViewModel extends ChangeNotifier {
       );
 
       _weatherData = data;
+      await _saveWeatherCache(data);
       _errorMessage = null;
     } catch (e) {
-      _setError(e.toString().replaceFirst("Exception: ", ""));
+      final cachedData = await _loadWeatherCache();
+      if (cachedData != null) {
+        _weatherData = cachedData;
+        _setError("No internet connection. Using cached data.");
+      } else {
+        _setError(e.toString().replaceFirst("Exception: ", ""));
+        _weatherData = null;
+      }
       _weatherData = null;
     } finally {
       _setLoading(false);
@@ -96,9 +127,16 @@ class WeatherViewModel extends ChangeNotifier {
         lon: position.longitude,
       );
       _weatherData = data;
+      await _saveWeatherCache(data);
     } catch (e) {
-      _setError("Failed to fetch weather data by coordinates");
-      _weatherData = null;
+      final cachedData = await _loadWeatherCache();
+      if (cachedData != null) {
+        _weatherData = cachedData;
+        _setError("Failed to fetch weather. Using cached data.");
+      } else {
+        _setError("Failed to fetch weather.");
+        _weatherData = null;
+      }
       print("Error: $e");
     } finally {
       _setLoading(false);

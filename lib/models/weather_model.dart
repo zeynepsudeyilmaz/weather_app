@@ -32,4 +32,14 @@ class WeatherModel {
       iconCode: weatherElement?['icon'] ?? '01d',
     );
   }
+  Map<String, dynamic> toJson() {
+    return {
+      'name': cityName,
+      'main': {'temp': temperature, 'humidity': humidity},
+      'weather': [
+        {'description': description, 'icon': iconCode},
+      ],
+      'wind': {'speed': windSpeed},
+    };
+  }
 }
